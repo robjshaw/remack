@@ -44,6 +44,8 @@ createApp({
   logger,             // pino-like; console fallback otherwise
   paths,              // { events:'/events', install:'/install', redirect:'/oauth_redirect' }
   ignoreEventRetries, // default true: drop x-slack-retry-num duplicates
+  unmatched,          // ({rawBody, headers, request, log}) => Response|undefined, for requests no route handles;
+                      // forwardTo(url) hands them to another service untouched (one Slack app, two services)
   genericMessage,     // default 'Something went wrong. Please try again.'
 }) => { fetch, client /* single-token client or null */, storage, ready /* routes loaded */, idle() }
 ```
@@ -137,7 +139,8 @@ there is nothing to keep in sync.
 ### Filename convention (`routes/` dir, flat)
 
 `{kind}.{id}.js` — first dot-segment is the kind, the rest is the id (dots
-preserved: `event.message.im.js` → id `message.im`). `command.` ids get `/`
+preserved in the id, but Slack events route on `event.type` alone, so every message arrives at
+`event.message.js`: check `isHumanMessage(payload.event)` from `remack/helpers` first, then `channel_type`). `command.` ids get `/`
 prefixed. `$` compiles to `.*` (`action.row_$.js` → `/^row_.*$/`). Ids that
 can't be filenames: `route(kind, idOrRegExp, module)` passed in the `routes`
 array. Non-matching `.js` files in the dir are warned about and skipped.
@@ -185,13 +188,17 @@ import { createClient, isSlackError } from 'remack';
 const client = createClient({ token });
 await client.chat.postMessage({ channel, text });     // any method via dot-access
 await client.call('chat.postMessage', params);        // same thing
-await client.files.upload({ channelId, filename, content /* or bytes */, title, initialComment });
+await client.files.upload({ channelId, filename, content /* or bytes */, title, initialComment, threadTs });
+const { bytes, name, contentType } = await client.files.download(payload.event.files[0], { maxBytes });
 ```
 
 - `ok:false` → throws `SlackApiError`; check with `isSlackError(err, 'missing_scope')`.
 - 429 → honors Retry-After, `maxRetries` (default 2).
 - JSON+bearer by default; `oauth.v2.access` and `files.getUploadURLExternal`
   auto-switch to form encoding (`{encoding:'form'}` to force).
+- `files.download(file)` fetches `url_private_download` with the bot token (needs `files:read`). Only Slack's
+  file hosts are fetched, oversize files are refused, and Slack's HTML sign-in page is treated as a failure.
+- Every call times out (`timeoutMs`, default 15s); a non-JSON response throws `SlackApiError` (`http_502_not_json`).
 - `files.upload` = getUploadURLExternal → POST bytes → completeUploadExternal,
   with byte-accurate length (multibyte-safe).
 
