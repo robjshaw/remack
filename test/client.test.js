@@ -8,14 +8,28 @@ test('call POSTs JSON with bearer token by default', async () => {
   const fetch = fakeFetch([{ ok: true, ts: '1.2' }]);
   const client = createClient({ token: 'xoxb-1', fetch, logger: fakeLogger() });
 
-  const result = await client.call('chat.postMessage', { channel: 'C1', text: 'hi' });
+  const result = await client.call('chat.postMessage', { channel: 'C1', text: 'hi', blocks: [{ type: 'divider' }] });
 
   assert.equal(result.ts, '1.2');
   const [call] = fetch.calls;
   assert.equal(call.url, 'https://slack.com/api/chat.postMessage');
   assert.equal(call.init.headers.authorization, 'Bearer xoxb-1');
   assert.match(call.init.headers['content-type'], /application\/json/);
-  assert.deepEqual(JSON.parse(call.body), { channel: 'C1', text: 'hi' });
+  assert.deepEqual(JSON.parse(call.body), { channel: 'C1', text: 'hi', blocks: [{ type: 'divider' }] });
+});
+
+test('calls with flat params are form-encoded, because read methods reject JSON', async () => {
+  const fetch = fakeFetch([{ ok: true, permalink: 'https://x.slack.com/archives/C1/p1' }, { ok: true }]);
+  const client = createClient({ token: 'xoxb-1', fetch, logger: fakeLogger() });
+
+  await client.chat.getPermalink({ channel: 'C1', message_ts: '1700000000.000100' });
+  await client.conversations.replies({ channel: 'C1', ts: '1.2', limit: 50, inclusive: true, cursor: undefined });
+
+  const [permalink, replies] = fetch.calls;
+  assert.match(permalink.init.headers['content-type'], /urlencoded/);
+  assert.equal(permalink.init.headers.authorization, 'Bearer xoxb-1');
+  assert.equal(new URLSearchParams(permalink.body).get('message_ts'), '1700000000.000100');
+  assert.equal(replies.body, 'channel=C1&ts=1.2&limit=50&inclusive=true');
 });
 
 test('proxy dot-access is equivalent to call()', async () => {

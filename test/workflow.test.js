@@ -154,7 +154,7 @@ test('function route: throwing auto-calls functions.completeError and runs bound
 
     const failCall = mockFetch.calls.find((c) => c.url.endsWith('functions.completeError'));
     assert.ok(failCall, 'expected functions.completeError call');
-    assert.deepEqual(JSON.parse(failCall.body), {
+    assert.deepEqual(Object.fromEntries(new URLSearchParams(failCall.body)), {
       function_execution_id: 'Fx123456',
       error: 'Missing required ticket ID',
     });
