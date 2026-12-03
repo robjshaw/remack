@@ -114,7 +114,7 @@ test('deploy:gcp deploys to Cloud Run, fetches URL, and auto-pushes manifest', a
     // Manifest push received the Cloud Run URL
     assert.equal(mockFetch.calls.length, 1);
     assert.match(mockFetch.calls[0].url, /apps\.manifest\.update$/);
-    const pushedBody = JSON.parse(mockFetch.calls[0].body);
+    const pushedBody = Object.fromEntries(new URLSearchParams(mockFetch.calls[0].body));
     assert.equal(pushedBody.app_id, 'A0DEPLOY');
     const pushedManifest = JSON.parse(pushedBody.manifest);
     assert.equal(

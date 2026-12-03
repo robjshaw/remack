@@ -948,12 +948,17 @@ const { normalizeLogger } = __require("logger.js");
 
 const BASE_URL = 'https://slack.com/api/';
 
-// Slack methods that reject JSON bodies and require form encoding.
+// Slack methods that reject JSON bodies even when a parameter is structured.
 const FORM_ONLY_METHODS = new Set([
   'oauth.v2.access',
   'oauth.access',
   'files.getUploadURLExternal',
 ]);
+
+/** True when no parameter is an object or array, so a form body loses nothing. */
+function isFlat(params) {
+  return Object.values(params).every((value) => value === null || typeof value !== 'object');
+}
 
 class SlackApiError extends Error {
   constructor(method, data) {
@@ -1004,7 +1009,11 @@ function createClient({
   const logger = normalizeLogger(rawLogger);
 
   async function call(method, params = {}, { encoding } = {}) {
-    const useForm = encoding === 'form' || (encoding === undefined && FORM_ONLY_METHODS.has(method));
+    // Every Web API method accepts a form body, but only some accept JSON: the
+    // read methods (chat.getPermalink, users.info, conversations.replies, ...)
+    // answer invalid_arguments to it. So flat params go as a form, and JSON is
+    // kept for calls that carry structure (blocks, views, file lists).
+    const useForm = encoding === 'form' || (encoding === undefined && (FORM_ONLY_METHODS.has(method) || isFlat(params)));
 
     const headers = {};
     if (token) headers.authorization = `Bearer ${token}`;

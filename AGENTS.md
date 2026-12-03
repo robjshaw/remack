@@ -194,8 +194,10 @@ const { bytes, name, contentType } = await client.files.download(payload.event.f
 
 - `ok:false` → throws `SlackApiError`; check with `isSlackError(err, 'missing_scope')`.
 - 429 → honors Retry-After, `maxRetries` (default 2).
-- JSON+bearer by default; `oauth.v2.access` and `files.getUploadURLExternal`
-  auto-switch to form encoding (`{encoding:'form'}` to force).
+- Bearer token always. Calls whose params are all flat (strings, numbers, booleans) go form-encoded, because
+  Slack's read methods (`chat.getPermalink`, `users.info`, `conversations.replies`, ...) reject JSON with
+  `invalid_arguments`. Calls carrying an object or array (blocks, views) go as JSON. `oauth.v2.access` and
+  `files.getUploadURLExternal` are always form. Force either with `{encoding:'form'}` or `{encoding:'json'}`.
 - `files.download(file)` fetches `url_private_download` with the bot token (needs `files:read`). Only Slack's
   file hosts are fetched, oversize files are refused, and Slack's HTML sign-in page is treated as a failure.
 - Every call times out (`timeoutMs`, default 15s); a non-JSON response throws `SlackApiError` (`http_502_not_json`).
